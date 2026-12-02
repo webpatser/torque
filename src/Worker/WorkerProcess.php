@@ -2919,10 +2919,11 @@ LUA;
      * Announce that an attempt has ended, whatever its outcome.
      *
      * Same semantics as Illuminate\Queue\Worker::process() as of
-     * laravel/framework 13.40.0: once per attempt, after the job was released
+     * laravel/framework 13.45.0: once per attempt, after the job was released
      * or failed so listeners see its final state, carrying the exception (if
-     * any) and the run time in milliseconds, which is null when the attempt
-     * ended before fire(). Called from one place only, the reader Fiber's
+     * any), the run time in milliseconds, which is null when the attempt
+     * ended before fire(), and the process's peak memory in MB (never reset,
+     * as upstream; ignored by an older 4-argument JobAttempted). Called from one place only, the reader Fiber's
      * `finally`, so a release or a permanent failure cannot fire it twice.
      *
      * Two exceptions to those semantics. A corrupt payload is discarded before a
@@ -2941,7 +2942,9 @@ LUA;
         ?\Throwable $exception,
         ?float $duration,
     ): void {
-        $this->dispatchSafely($events, new JobAttempted($connectionName, $job, $exception, $duration));
+        $this->dispatchSafely($events, new JobAttempted(
+            $connectionName, $job, $exception, $duration, memory_get_peak_usage(true) / 1024 / 1024,
+        ));
     }
 
     /**

@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\MaxAttemptsExceededException;
 use Webpatser\Torque\Queue\StreamQueue;
 use Webpatser\Torque\Tests\Fixtures\AttemptProbeJob;
@@ -243,6 +244,16 @@ it('fires once for a completed attempt, with the handler run time in millisecond
 
     expect(torque_attempts_of('probe:ok'))->toHaveCount(1);
 });
+
+it('carries the worker peak memory in MB', function () {
+    $attempts = torque_attempts_of('probe:slow');
+
+    expect($attempts)->toHaveCount(1)
+        ->and($attempts[0]['memoryUsage'])->toBeNumeric()->toBeGreaterThan(0);
+})->skip(
+    ! property_exists(JobAttempted::class, 'memoryUsage'),
+    'JobAttempted has no memoryUsage before illuminate/queue 13.45',
+);
 
 it('fires once per attempt when a thrown exception releases and then fails the job', function () {
     $attempts = torque_attempts_of('probe:throw');

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.6.2] - 2026-12-02
+
+### Changed
+- `JobAttempted` carries the worker's peak memory in MB as `memoryUsage` (`memory_get_peak_usage(true)`, process-wide and never reset, as the stock worker since framework 13.45.0). On illuminate/queue below 13.45 the extra argument is ignored.
+
+### Parity
+- Framework v13.45.0: JobAttempted memoryUsage carried; Horizon v5.52.0 and 5.x through 2026-12-02 reviewed, nothing to port.
+
 ## [2.6.1] - 2026-11-27
 
 ### Changed
@@ -953,7 +961,7 @@ Initial release.
 - PID file hardening: symlink detection, atomic write (tmp + rename)
 - Gate authorization on all destructive dashboard actions (retry, purge, retryAll)
 
-[Unreleased]: https://github.com/webpatser/torque/compare/v2.6.1...HEAD
+[Unreleased]: https://github.com/webpatser/torque/compare/v2.6.2...HEAD
 [2.5.1]: https://github.com/webpatser/torque/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/webpatser/torque/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/webpatser/torque/compare/v2.3.2...v2.4.0

@@ -66,6 +66,7 @@ Event::listen(JobAttempted::class, static function (JobAttempted $event) use ($l
         'attempt' => $event->job->attempts(),
         'exception' => $event->exception === null ? null : $event->exception::class,
         'duration' => $event->duration,
+        'memoryUsage' => property_exists($event, 'memoryUsage') ? $event->memoryUsage : null,
         'successful' => $event->successful(),
         'released' => $event->job->isReleased(),
         'failed' => $event->job->hasFailed(),
