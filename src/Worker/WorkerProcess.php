@@ -14,6 +14,7 @@ use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Contracts\Queue\Interruptible;
+use Illuminate\Contracts\Queue\Job as JobContract;
 use Illuminate\Queue\CallQueuedHandler;
 use Illuminate\Queue\Events\JobAttempted;
 use Illuminate\Queue\Events\JobExceptionOccurred;
@@ -506,9 +507,7 @@ LUA;
             } catch (\Throwable $e) {
                 fwrite(STDERR, "[torque:worker] failed-jobs log threw: {$e->getMessage()}\n");
 
-                if (Worker::$reportJobExceptions) {
-                    $this->reportSafely($e);
-                }
+                $this->reportJobException($e, $event->job);
             }
         });
 
@@ -1305,8 +1304,8 @@ LUA;
 
                             // Last, as in the stock worker's runJob(), and before
                             // the scope ends so the reporter sees this job's Context.
-                            if ($attemptException !== null && Worker::$reportJobExceptions) {
-                                $this->reportSafely($attemptException);
+                            if ($attemptException !== null) {
+                                $this->reportJobException($attemptException, $streamJob);
                             }
                         }
 
@@ -2919,7 +2918,7 @@ LUA;
      * Announce that an attempt has ended, whatever its outcome.
      *
      * Same semantics as Illuminate\Queue\Worker::process() as of
-     * laravel/framework 13.45.0: once per attempt, after the job was released
+     * laravel/framework 13.45.0 (unchanged in 13.46.0): once per attempt, after the job was released
      * or failed so listeners see its final state, carrying the exception (if
      * any), the run time in milliseconds, which is null when the attempt
      * ended before fire(), and the process's peak memory in MB (never reset,
@@ -2991,9 +2990,61 @@ LUA;
 
         fwrite(STDERR, "[torque:worker] {$name} dispatch failed: {$e->getMessage()}\n");
 
-        if (Worker::$reportJobExceptions) {
-            $this->reportSafely($e);
+        $this->reportJobException($e, property_exists($event, 'job') && $event->job instanceof JobContract ? $event->job : null);
+    }
+
+    /**
+     * Report an exception thrown on a job's path the way Illuminate\Queue\Worker::runJob()
+     * does as of laravel/framework 13.46.0: a callback registered with
+     * Worker::reportUsing() takes it over, whatever Worker::$reportJobExceptions
+     * says; without one, the flag decides. The callback is handed the job, so an
+     * exception with no job (a lifecycle listener's) goes by the flag only.
+     */
+    private function reportJobException(\Throwable $exception, ?JobContract $job): void
+    {
+        $this->routeJobException($exception, $job, self::jobReportCallback());
+    }
+
+    private function routeJobException(\Throwable $exception, ?JobContract $job, ?callable $callback): void
+    {
+        if ($callback === null || $job === null) {
+            if (Worker::$reportJobExceptions) {
+                $this->reportSafely($exception);
+            }
+
+            return;
         }
+
+        if (isset($this->reported[$exception])) {
+            return;
+        }
+
+        $this->reported[$exception] = true;
+
+        // The stock worker lets a throw from the callback out of runJob(); here it
+        // would end the slot, so it is logged like a broken exception handler.
+        try {
+            $callback($exception, $job);
+        } catch (\Throwable $reportFailure) {
+            fwrite(STDERR, "[torque:worker] The Worker::reportUsing() callback threw: {$reportFailure->getMessage()}\n");
+        }
+    }
+
+    /**
+     * The callback registered with Worker::reportUsing(), or null. The property is
+     * protected and arrived in laravel/framework 13.46.0, so an older install has none.
+     *
+     * @param  class-string<Worker>  $workerClass
+     */
+    private static function jobReportCallback(string $workerClass = Worker::class): ?callable
+    {
+        if (! property_exists($workerClass, 'reportCallback')) {
+            return null;
+        }
+
+        $callback = new \ReflectionProperty($workerClass, 'reportCallback')->getValue();
+
+        return is_callable($callback) ? $callback : null;
     }
 
     /**
@@ -3327,9 +3378,7 @@ LUA;
 
         $this->dispatchJobAttempted($events, $connectionName, $job, $exception, $duration);
 
-        if (Worker::$reportJobExceptions) {
-            $this->reportSafely($exception);
-        }
+        $this->reportJobException($exception, $job);
     }
 
     /**
@@ -3471,9 +3520,7 @@ LUA;
             // hide every failure from queue:failed and retry tooling.
             fwrite(STDERR, "[torque:worker] job->fail() threw: {$failError->getMessage()} in {$failError->getFile()}:{$failError->getLine()}\n");
 
-            if (Worker::$reportJobExceptions) {
-                $this->reportSafely($failError);
-            }
+            $this->reportJobException($failError, $job);
         }
 
         // No manual JobFailed dispatch here: Job::fail() already dispatches it

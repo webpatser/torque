@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-12-08
+
+### Added
+- A callback registered with `Worker::reportUsing()` (framework 13.46.0) receives every job exception Torque reports, with its job, whatever `Worker::$reportJobExceptions` says, as in the stock worker's `runJob()`. A throwing callback is logged, never fatal to the slot. On illuminate/queue below 13.46 nothing changes.
+
+### Parity
+- Reviewed Horizon v5.52.0 and the unreleased 5.x branch through 2026-12-08; nothing to port (changelog only).
+- Framework v13.46.0: `Worker::reportUsing()` carried; the rest of the queue delta (docblock removal, constructor promotion in `WorkerOptions`, `QueueManager` and `DatabaseJobRecord`, `$x::class` for `get_class()`, `??=` in `JobRetryRequested`, `??` in the max-tries checks) changes no signature, payload or behaviour Torque mirrors, consumes or implements.
+
 ## [2.6.2] - 2026-12-02
 
 ### Changed
@@ -961,7 +970,8 @@ Initial release.
 - PID file hardening: symlink detection, atomic write (tmp + rename)
 - Gate authorization on all destructive dashboard actions (retry, purge, retryAll)
 
-[Unreleased]: https://github.com/webpatser/torque/compare/v2.6.2...HEAD
+[Unreleased]: https://github.com/webpatser/torque/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/webpatser/torque/compare/v2.6.2...v2.7.0
 [2.5.1]: https://github.com/webpatser/torque/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/webpatser/torque/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/webpatser/torque/compare/v2.3.2...v2.4.0
