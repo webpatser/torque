@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-15
+
+### Fixed
+- The boot WARN about a default cache store that can stall the event loop estimated the wait too low, so it could stay silent. It took the longer of the connect and the read timeout, but a call on a cold connection can wait for both. It now adds them for phpredis, Predis and Memcached, and over TLS counts the connect timeout twice, since the TLS handshake gets its own. Predis with `timeout` 3 and `read_write_timeout` 3 counts as 6s instead of 3s. An app whose timeouts add up to `loop_stall_kill_seconds` or more now gets the WARN at boot.
+- The same estimate reads an empty Predis `timeout` or `read_write_timeout` as unset, as Predis does (5s and `default_socket_timeout`), instead of as 0. A negative Predis `timeout` counts as `default_socket_timeout` and a negative phpredis `timeout` as unbounded.
+
+### Changed
+- The WARN says its figure is per attempt: retries by the client or the framework repeat the wait and are not counted.
+
 ## [2.7.0] - 2026-12-08
 
 ### Added
@@ -970,7 +979,8 @@ Initial release.
 - PID file hardening: symlink detection, atomic write (tmp + rename)
 - Gate authorization on all destructive dashboard actions (retry, purge, retryAll)
 
-[Unreleased]: https://github.com/webpatser/torque/compare/v2.7.0...HEAD
+[Unreleased]: https://github.com/webpatser/torque/compare/v2.7.1...HEAD
+[2.7.1]: https://github.com/webpatser/torque/compare/v2.7.0...v2.7.1
 [2.7.0]: https://github.com/webpatser/torque/compare/v2.6.2...v2.7.0
 [2.5.1]: https://github.com/webpatser/torque/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/webpatser/torque/compare/v2.4.0...v2.5.0

@@ -279,7 +279,7 @@ A job that blocks the process (`sleep()`, a blocking PDO query, a blocking exten
 
 - The heartbeat is local, so `storage` must be on a local disk (the mtime is compared to the host's clock). No Redis is involved, so an outage cannot kill workers.
 - A kill takes every slot in that worker, and also hits a process stopped with SIGSTOP or paused in a debugger.
-- Set the limit above the longest blocking call you accept. Set your cache store's timeout below the limit, as the boot WARN says (it prints at boot on database-cache apps): the worker's timers read the default cache store, so a network hang there blocks the loop.
+- Set the limit above the longest blocking call you accept. Keep your cache store's connect and read timeouts together below the limit, as the boot WARN says (it prints at boot on database-cache apps): the worker's timers read the default cache store, so a network hang there blocks the loop. One attempt can wait for the connect and then for a read, and over TLS the handshake can take the connect timeout once more. Retries by the Redis client or the framework repeat that and are not in the WARN's figure, so leave room for them.
 - Killed jobs stay pending and are redelivered after `retry_after`. With `strict_attempts` those redeliveries count against the job's limit; without it a job that always blocks loops forever. A kill also takes the sibling slots of that worker.
 - A worker that has not yet written a heartbeat is never killed, so a hang during boot is not covered.
 

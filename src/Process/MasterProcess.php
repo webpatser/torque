@@ -1417,21 +1417,29 @@ LUA;
         }
 
         return sprintf(
-            "WARN Loop stall watchdog: worker timers read the default cache store '%s' (%s) synchronously, so a network hang can block the event loop %s. At or past loop_stall_kill_seconds (%ds) that kills every worker, and again after each respawn. Set a lower timeout on the store's connection or raise the limit. Predis on an app with php-fiberio enabled suspends instead.",
+            "WARN Loop stall watchdog: worker timers read the default cache store '%s' (%s) synchronously, so a network hang can block the event loop %s. At or past loop_stall_kill_seconds (%ds) that kills every worker, and again after each respawn. Set lower timeouts on the store's connection or raise the limit. Predis on an app with php-fiberio enabled suspends instead.",
             $name,
             $driver,
-            $seconds === null ? 'for a time Torque cannot determine' : sprintf('for up to %gs', $seconds),
+            $seconds === null ? 'for a time Torque cannot determine' : sprintf('for up to %gs per attempt (connecting plus reading; retries repeat it)', $seconds),
             $limit,
         );
     }
 
     /**
-     * How long one Redis call can wait, the longer of connecting and reading, per
-     * attempt. Null when that is unknown or unbounded.
+     * How long one attempt at a Redis call can wait on a hang, or null when that is
+     * unknown or unbounded.
      *
-     * phpredis takes 0 as `default_socket_timeout` for both. Predis has its own
-     * `read_write_timeout`, where 0 or less means never, and connects within 5s by
-     * default.
+     * A cold connection waits to connect and then to read: the first reply that
+     * stays away ends the attempt, be it to HELLO, AUTH, SELECT or the command. Over
+     * TLS the handshake gets the connect timeout once more.
+     *
+     * Retries are not counted. Which failures are retried, and how often, depends on
+     * the client and framework versions, not only on the config.
+     *
+     * phpredis takes 0 as `default_socket_timeout` for both and less than 0 as never.
+     * Predis drops null and '' as unset. Its `read_write_timeout` then is
+     * `default_socket_timeout`, and 0 or less means never; its `timeout` then is 5s,
+     * and less than 0 means `default_socket_timeout`.
      *
      * @param  array<string, mixed>  $store
      * @param  array<string, mixed>  $redis  The `database.redis` config.
@@ -1453,22 +1461,47 @@ LUA;
         $fallback = $socketTimeout > 0 ? (float) $socketTimeout : null;
 
         if (($redis['client'] ?? 'phpredis') === 'predis') {
-            $read = $connection['read_write_timeout'] ?? null;
-            $read = $read === null ? $fallback : (Narrow::float($read) > 0 ? Narrow::float($read) : null);
+            $connection = array_filter($connection, static fn (mixed $value): bool => $value !== null && $value !== '');
+
+            $read = Narrow::float($connection['read_write_timeout'] ?? null);
+            $read = isset($connection['read_write_timeout']) ? ($read > 0 ? $read : null) : $fallback;
             $connect = Narrow::float($connection['timeout'] ?? null, 5.0);
+            $connect = $connect < 0 ? $fallback : $connect;
         } else {
             $read = Narrow::float($connection['read_timeout'] ?? null);
             $read = $read < 0 ? null : ($read > 0 ? $read : $fallback);
             $connect = Narrow::float($connection['timeout'] ?? null);
-            $connect = $connect > 0 ? $connect : $fallback;
+            $connect = $connect < 0 ? null : ($connect > 0 ? $connect : $fallback);
         }
 
-        return $read === null || $connect === null ? null : max($read, $connect);
+        if ($read === null || $connect === null) {
+            return null;
+        }
+
+        return $connect * (self::redisUsesTls($connection) ? 2 : 1) + $read;
     }
 
     /**
-     * How long one Memcached call can wait, in seconds, or null when the options do
-     * not state it: the defaults live in the C library and differ per build.
+     * Whether a parsed Redis connection uses TLS: by URL, which the parser reports as
+     * `driver`, by `scheme`, or by a scheme in the host.
+     *
+     * @param  array<array-key, mixed>  $connection
+     */
+    private static function redisUsesTls(array $connection): bool
+    {
+        $schemes = [
+            Narrow::string($connection['driver'] ?? null),
+            Narrow::string($connection['scheme'] ?? null),
+            (string) parse_url(Narrow::string($connection['host'] ?? null), PHP_URL_SCHEME),
+        ];
+
+        return array_any($schemes, static fn (string $scheme): bool => preg_match('/^(tls|ssl|rediss)/i', $scheme) === 1);
+    }
+
+    /**
+     * How long one attempt at a Memcached call can wait, connecting and then polling
+     * for the reply, in seconds. Null when the options do not state it: the defaults
+     * live in the C library and differ per build.
      *
      * @param  array<string, mixed>  $store
      */
@@ -1478,7 +1511,7 @@ LUA;
         $connect = $options[self::MEMCACHED_OPT_CONNECT_TIMEOUT] ?? null;
         $poll = $options[self::MEMCACHED_OPT_POLL_TIMEOUT] ?? null;
 
-        return $connect === null || $poll === null ? null : max(Narrow::float($connect), Narrow::float($poll)) / 1000;
+        return $connect === null || $poll === null ? null : (Narrow::float($connect) + Narrow::float($poll)) / 1000;
     }
 
     /**
