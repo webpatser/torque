@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Parity
+- Reviewed Horizon v5.52.0 and the unreleased 5.x branch through 2026-12-17; nothing to port (changelog and a dashboard vite bump, #1860).
+
 ## [2.7.1] - 2026-12-15
 
 ### Fixed
