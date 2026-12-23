@@ -3976,13 +3976,15 @@ LUA;
 
     /**
      * Determine if the application's exception handler wants this exception to
-     * stop job retries (Laravel v13.17.0 dontRetry / dontRetryWhen).
+     * stop job retries (dontRetry / dontRetryWhen).
      *
-     * Guarded by method_exists so handlers from older framework versions,
-     * which have no shouldStopRetries(), keep the attempt-count behaviour.
+     * The ExceptionHandler contract only declares shouldStopRetries() as a
+     * phpdoc method, so an application may bind a custom handler without it.
+     * Guarded by method_exists so those keep the attempt-count behaviour.
      */
     private function shouldStopRetries(\Throwable $exception): bool
     {
+        /** @var object $handler */
         $handler = app(ExceptionHandler::class);
 
         return method_exists($handler, 'shouldStopRetries')
